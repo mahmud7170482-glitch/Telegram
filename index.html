@@ -26,7 +26,7 @@
     <button type="button" data-mode="channel" aria-pressed="false">চ্যানেল</button>
     <button type="button" data-mode="all" aria-pressed="false">সব</button>
   </div>
-  <p id="msg" role="status">ভার্সন ৭</p>
+  <p id="msg" role="status">ভার্সন ৮</p>
   <button id="copy" type="button" hidden>সব লিংক কপি</button>
   <div class="gcse-search" data-gname="tg"></div>
 </main>
@@ -35,7 +35,7 @@ const msg = document.getElementById("msg");
 const copy = document.getElementById("copy");
 const buttons = document.querySelectorAll("#modes button");
 const names = { group: "গ্রুপ", channel: "চ্যানেল", all: "লিংক" };
-const extra = { group: ' "members"', channel: ' "subscribers"', all: "" };
+const extra = { group: " members -site:t.me/s", channel: "", all: "" };
 let mode = "group";
 let lastQuery = "";
 let links = [];
@@ -54,14 +54,16 @@ function shortLink(raw) {
 }
 
 function typeOf(raw, link, text) {
-  if (/bot$/i.test(link) || /t\.me\/(share|proxy|addstickers|addemoji|addlist|iv)\b/i.test(link)) return "no";
-  if (/t\.me\/s\//i.test(raw) || /subscribers?/i.test(text)) return "channel";
-  if (/[\d,.]+\s*[KM]?\s+members?\b/i.test(text) || /members?,\s*[\d\s,.]+online/i.test(text)) return "group";
+  if (/t\.me\/(share|proxy|addstickers|addemoji|addlist|iv)\b/i.test(link)) return "no";
+  if (/bot$/i.test(link)) return "no";
+  if (/t\.me\/s\//i.test(raw)) return "channel";
+  if (/\d\s*[KM]?\s+members?\b/i.test(text)) return "group";
+  if (/\d\s*[KM]?\s+subscribers?\b/i.test(text)) return "channel";
   return "maybe";
 }
 
 function onStart(gname, query) {
-  lastQuery = query.replace(/\s*"(members|subscribers)"/g, "").trim();
+  lastQuery = query.replace(extra.group, "").trim();
   msg.textContent = names[mode] + " খোঁজা হচ্ছে…";
   copy.hidden = true;
   return lastQuery + extra[mode];
@@ -82,15 +84,30 @@ function onRendered() {
     items.push({ box, link, type });
   });
 
-  const sure = items.some(i => i.type === mode);
-  const show = i => mode === "all" ? i.type !== "no" : i.type === (sure ? mode : "maybe");
-  items.forEach(i => { i.box.hidden = !show(i); });
-  links = items.filter(show).map(i => i.link);
+  const usable = items.filter(i => i.type !== "no");
+  const exact = usable.filter(i => i.type === mode);
+  const maybe = usable.filter(i => i.type === "maybe");
+  let shown, note;
+  if (mode === "all") {
+    shown = usable;
+    note = "টি লিংক";
+  } else if (exact.length) {
+    shown = exact;
+    note = "টি " + names[mode];
+  } else if (maybe.length) {
+    shown = maybe;
+    note = "টি লিংক, " + names[mode] + " কি না নিশ্চিত নয়";
+  } else {
+    shown = usable;
+    note = "টি লিংক। এই পাতায় " + names[mode] + " মেলেনি, তাই অন্যগুলো দেখানো হলো";
+  }
 
+  items.forEach(i => { i.box.hidden = !shown.includes(i); });
+  links = shown.map(i => i.link);
   copy.hidden = !links.length;
-  if (!links.length) msg.textContent = "এই পাতায় " + names[mode] + " নেই। পরের পাতা বা অন্য শব্দ দেখুন।";
-  else if (mode === "all" || sure) msg.textContent = links.length + "টি " + names[mode];
-  else msg.textContent = links.length + "টি লিংক, " + names[mode] + " কি না নিশ্চিত নয়";
+  if (links.length) msg.textContent = links.length + note;
+  else if (items.length) msg.textContent = "Google " + items.length + "টি ফলাফল দিয়েছে, সবগুলো বট বা অন্য পেজ। পরের পাতা দেখুন।";
+  else msg.textContent = "Google কোনো ফলাফল দেয়নি। অন্য শব্দ বা “সব” চেপে দেখুন।";
 }
 
 buttons.forEach(b => b.addEventListener("click", () => {
