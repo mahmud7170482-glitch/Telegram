@@ -3,11 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>টেলিগ্রাম গ্রুপ সার্চ</title>
+<title>টেলিগ্রাম সার্চ</title>
 <style>
   body { margin: 0; padding: 24px 12px; font-family: system-ui, sans-serif; }
   main { max-width: 640px; margin: auto; }
   h1 { font-size: 23px; }
+  #modes { display: flex; gap: 8px; }
+  #modes button { flex: 1; padding: 12px 4px; font-size: 16px; border: 1px solid #1769aa; border-radius: 10px; background: #fff; color: #1769aa; }
+  #modes button[aria-pressed="true"] { background: #1769aa; color: #fff; }
+  #copy { padding: 12px 18px; font-size: 16px; border: 0; border-radius: 10px; background: #1769aa; color: #fff; }
+  [hidden] { display: none !important; }
   .gsc-webResult .gs-snippet,
   .gsc-webResult .gsc-url-top,
   .gsc-webResult .gsc-url-bottom { display: none !important; }
@@ -15,11 +20,26 @@
 </head>
 <body>
 <main>
-  <h1>টেলিগ্রাম গ্রুপ সার্চ</h1>
-  <p>ভার্সন ৫</p>
-  <div class="gcse-search"></div>
+  <h1>টেলিগ্রাম সার্চ</h1>
+  <div id="modes">
+    <button type="button" data-mode="group" aria-pressed="true">গ্রুপ</button>
+    <button type="button" data-mode="channel" aria-pressed="false">চ্যানেল</button>
+    <button type="button" data-mode="all" aria-pressed="false">সব</button>
+  </div>
+  <p id="msg" role="status">ভার্সন ৭</p>
+  <button id="copy" type="button" hidden>সব লিংক কপি</button>
+  <div class="gcse-search" data-gname="tg"></div>
 </main>
 <script>
+const msg = document.getElementById("msg");
+const copy = document.getElementById("copy");
+const buttons = document.querySelectorAll("#modes button");
+const names = { group: "গ্রুপ", channel: "চ্যানেল", all: "লিংক" };
+const extra = { group: ' "members"', channel: ' "subscribers"', all: "" };
+let mode = "group";
+let lastQuery = "";
+let links = [];
+
 function shortLink(raw) {
   try {
     const u = new URL(raw);
@@ -33,17 +53,62 @@ function shortLink(raw) {
   } catch { return raw; }
 }
 
+function typeOf(raw, link, text) {
+  if (/bot$/i.test(link) || /t\.me\/(share|proxy|addstickers|addemoji|addlist|iv)\b/i.test(link)) return "no";
+  if (/t\.me\/s\//i.test(raw) || /subscribers?/i.test(text)) return "channel";
+  if (/[\d,.]+\s*[KM]?\s+members?\b/i.test(text) || /members?,\s*[\d\s,.]+online/i.test(text)) return "group";
+  return "maybe";
+}
+
+function onStart(gname, query) {
+  lastQuery = query.replace(/\s*"(members|subscribers)"/g, "").trim();
+  msg.textContent = names[mode] + " খোঁজা হচ্ছে…";
+  copy.hidden = true;
+  return lastQuery + extra[mode];
+}
+
+function onRendered() {
+  const items = [];
+  const seen = new Set();
+  document.querySelectorAll(".gsc-webResult.gsc-result").forEach(box => {
+    const titles = box.querySelectorAll("a.gs-title");
+    if (!titles.length) return;
+    const raw = titles[0].getAttribute("data-ctorig") || titles[0].href;
+    const link = shortLink(raw);
+    let type = typeOf(raw, link, box.textContent);
+    if (seen.has(link.toLowerCase())) type = "no";
+    if (type !== "no") seen.add(link.toLowerCase());
+    titles.forEach(a => { a.textContent = link; });
+    items.push({ box, link, type });
+  });
+
+  const sure = items.some(i => i.type === mode);
+  const show = i => mode === "all" ? i.type !== "no" : i.type === (sure ? mode : "maybe");
+  items.forEach(i => { i.box.hidden = !show(i); });
+  links = items.filter(show).map(i => i.link);
+
+  copy.hidden = !links.length;
+  if (!links.length) msg.textContent = "এই পাতায় " + names[mode] + " নেই। পরের পাতা বা অন্য শব্দ দেখুন।";
+  else if (mode === "all" || sure) msg.textContent = links.length + "টি " + names[mode];
+  else msg.textContent = links.length + "টি লিংক, " + names[mode] + " কি না নিশ্চিত নয়";
+}
+
+buttons.forEach(b => b.addEventListener("click", () => {
+  mode = b.dataset.mode;
+  buttons.forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  const el = window.google?.search?.cse?.element?.getElement("tg");
+  if (el && lastQuery) el.execute(lastQuery);
+}));
+
+copy.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(links.join("\n"));
+    msg.textContent = "কপি হয়েছে";
+  } catch { msg.textContent = "কপি করা যায়নি"; }
+});
+
 window.__gcse = {
-  searchCallbacks: {
-    web: {
-      rendered: function () {
-        document.querySelectorAll(".gsc-webResult a.gs-title").forEach(a => {
-          const raw = a.getAttribute("data-ctorig") || a.href;
-          if (raw) a.textContent = shortLink(raw);
-        });
-      }
-    }
-  }
+  searchCallbacks: { web: { starting: onStart, rendered: onRendered } }
 };
 </script>
 <script async src="https://cse.google.com/cse.js?cx=d6e2895a7034d4bfb"></script>
