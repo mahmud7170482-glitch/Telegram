@@ -5,103 +5,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>টেলিগ্রাম গ্রুপ সার্চ</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 32px 16px; background: #f3f6f9; color: #17212b; font-family: system-ui, sans-serif; overflow: auto !important; }
-  main { max-width: 620px; margin: auto; }
-  h1 { font-size: 24px; }
-  form { display: flex; gap: 8px; }
-  #q { flex: 1; min-width: 0; padding: 13px; font-size: 16px; border: 1px solid #b8c4ce; border-radius: 10px; }
-  .btn { padding: 12px 18px; font-size: 16px; border: 0; border-radius: 10px; background: #1769aa; color: #fff; }
-  label { display: block; margin: 14px 0; }
-  #msg { overflow-wrap: anywhere; }
-  .tg-link { display: block; padding: 14px; margin: 8px 0; background: #fff; border-radius: 10px; color: #1769aa; font-size: 16px; overflow-wrap: anywhere; }
-  [hidden] { display: none; }
-  .gsc-results-wrapper-overlay { position: static !important; width: auto !important; height: auto !important; padding: 0 !important; box-shadow: none !important; }
-  .gsc-modal-background-image, .gsc-results-close-btn { display: none !important; }
+  body { margin: 0; padding: 24px 12px; font-family: system-ui, sans-serif; }
+  main { max-width: 640px; margin: auto; }
+  h1 { font-size: 23px; }
+  .gsc-webResult .gs-snippet,
+  .gsc-webResult .gsc-url-top,
+  .gsc-webResult .gsc-url-bottom { display: none !important; }
 </style>
 </head>
 <body>
 <main>
   <h1>টেলিগ্রাম গ্রুপ সার্চ</h1>
-  <form id="form">
-    <input id="q" type="search" placeholder="যেমন: programming" aria-label="কী খুঁজছেন" required>
-    <button class="btn">খুঁজুন</button>
-  </form>
-  <label><input type="checkbox" id="onlyGroups"> চ্যানেল বাদ দাও</label>
-  <p id="msg" role="status">ভার্সন ৪</p>
-  <button class="btn" id="copy" type="button" hidden>সব লিংক কপি</button>
-  <div id="links"></div>
-  <div class="gcse-searchresults-only" data-gname="tg"></div>
+  <p>ভার্সন ৫</p>
+  <div class="gcse-search"></div>
 </main>
-
 <script>
-const $ = id => document.getElementById(id);
-const skip = new Set(["share", "proxy", "socks", "addstickers", "addemoji", "addlist", "iv", "login", "setlanguage", "bg", "c"]);
-let current = [];
-
-function toUrl(raw) {
-  if (!raw) return null;
+function shortLink(raw) {
   try {
-    const u = new URL(/^https?:/i.test(raw) ? raw : "https://" + raw);
-    if (/(^|\.)google\.[a-z.]+$/.test(u.hostname)) {
-      const inner = u.searchParams.get("q") || u.searchParams.get("url");
-      return inner ? new URL(inner) : null;
-    }
-    return u;
-  } catch { return null; }
+    const u = new URL(raw);
+    const host = u.hostname.replace(/^www\./, "");
+    if (host.endsWith(".t.me")) return "https://t.me/" + host.slice(0, -5);
+    if (host !== "t.me") return raw;
+    const p = u.pathname.split("/").filter(Boolean);
+    if (p[0] === "s") p.shift();
+    if (p[0] === "joinchat") return "https://t.me/" + p.slice(0, 2).join("/");
+    return p[0] ? "https://t.me/" + p[0] : raw;
+  } catch { return raw; }
 }
 
-function cleanLink(raw, text, onlyGroups) {
-  const url = toUrl(raw);
-  if (!url) return null;
-  const host = url.hostname.toLowerCase().replace(/^www\./, "");
-  let parts = url.pathname.split("/").filter(Boolean);
-
-  if (host.endsWith(".t.me")) {
-    parts = [host.slice(0, -5)];
-  } else if (host !== "t.me" && host !== "telegram.me") {
-    return null;
-  }
-
-  const isChannel = parts[0] === "s" || /subscribers?/i.test(text);
-  if (isChannel && onlyGroups) return null;
-  if (parts[0] === "s") parts = parts.slice(1);
-
-  const name = parts[0];
-  if (!name) return null;
-  if (name.startsWith("+")) return "https://t.me/" + name;
-  if (name === "joinchat") return parts[1] ? "https://t.me/joinchat/" + parts[1] : null;
-  if (skip.has(name.toLowerCase()) || /bot$/i.test(name)) return null;
-  return /^[a-z]\w{3,31}$/i.test(name) ? "https://t.me/" + name : null;
-}
-
-function clearLinks() {
-  current = [];
-  $("links").textContent = "";
-  $("copy").hidden = true;
-}
-
-function showLinks(gname, query, promos, results) {
-  try {
-    clearLinks();
-    const list = Array.from(results || []);
-    const found = new Map();
-    for (const r of list) {
-      const text = (r.titleNoFormatting || "") + " " + (r.contentNoFormatting || "");
-      for (const raw of [r.unescapedUrl, r.url]) {
-        const link = cleanLink(raw, text, $("onlyGroups").checked);
-        if (link) { found.set(link.toLowerCase(), link); break; }
+window.__gcse = {
+  searchCallbacks: {
+    web: {
+      rendered: function () {
+        document.querySelectorAll(".gsc-webResult a.gs-title").forEach(a => {
+          const raw = a.getAttribute("data-ctorig") || a.href;
+          if (raw) a.textContent = shortLink(raw);
+        });
       }
     }
-    current = [...found.values()];
-    for (const link of current) {
-      const a = document.createElement("a");
-      a.className = "tg-link";
-      a.href = a.textContent = link;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      $("links").appendChild(a);
-    }
-    $("copy").hidden = !current.length;
-    if (current.length) {
-      $("msg").textContent = current.length + "টি লিং
+  }
+};
+</script>
+<script async src="https://cse.google.com/cse.js?cx=d6e2895a7034d4bfb"></script>
+</body>
+</html>
