@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>টেলিগ্রাম গ্রুপ সার্চ</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 16px; background: #f3f6f9; color: #17212b; font-family: system-ui, sans-serif; }
+  main { max-width: 620px; margin: auto; }
+  h1 { font-size: 24px; }
+  form { display: flex; gap: 8px; }
+  #q { flex: 1; min-width: 0; padding: 13px; font-size: 16px; border: 1px solid #b8c4ce; border-radius: 10px; }
+  .btn { padding: 12px 18px; font-size: 16px; border: 0; border-radius: 10px; background: #1769aa; color: #fff; }
+  label { display: block; margin: 14px 0; }
+  .tg-link { display: block; padding: 14px; margin: 8px 0; background: #fff; border-radius: 10px; color: #1769aa; font-size: 16px; overflow-wrap: anywhere; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>টেলিগ্রাম গ্রুপ সার্চ</h1>
+  <form id="form">
+    <input id="q" type="search" placeholder="যেমন: programming" aria-label="কী খুঁজছেন" required>
+    <button class="btn">খুঁজুন</button>
+  </form>
+  <label><input type="checkbox" id="channels"> চ্যানেলও দেখাও</label>
+  <p id="msg" role="status"></p>
+  <button class="btn" id="copy" type="button" hidden>সব লিংক কপি</button>
+  <div class="gcse-searchresults-only" data-gname="tg"></div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const skip = new Set(["share", "proxy", "socks", "addstickers", "addemoji", "addlist", "iv", "login", "setlanguage", "bg", "c"]);
+let current = [];
+
+function cleanLink(raw, text, withChannels) {
+  let url;
+  try { url = new URL(raw); } catch { return null; }
+  if (!["t.me", "www.t.me", "telegram.me"].includes(url.hostname)) return null;
+
+  let parts = url.pathname.split("/").filter(Boolean);
+  const isChannel = parts[0] === "s" || /subscribers?/i.test(text);
+  if (isChannel && !withChannels) return null;
+  if (parts[0] === "s") parts = parts.slice(1);
+
+  const name = parts[0];
+  if (!name) return null;
+  if (name.startsWith("+")) return "https://t.me/" + name;
+  if (name === "joinchat") return parts[1] ? "https://t.me/joinchat/" + parts[1] : null;
+  if (skip.has(name.toLowerCase()) || /bot$/i.test(name)) return null;
+  return /^[a-z]\w{3,31}$/i.test(name) ? "https://t.me/" + name : null;
+}
+
+function showLinks(gname, query, promos, results, box) {
+  const links = new Map();
+  for (const r of results || []) {
+    const text = (r.titleNoFormatting || "") + " " + (r.contentNoFormatting || "");
+    const link = cleanLink(r.unescapedUrl || r.url, text, $("channels").checked);
+    if (link) links.set(link.toLowerCase(), link);
+  }
+  current = [...links.values()];
+  for (const link of current) {
+    const a = document.createElement("a");
+    a.className = "tg-link";
+    a.href = a.textContent = link;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    box.appendChild(a);
+  }
+  $("copy").hidden = !current.length;
+  $("msg").textContent = current.length ? current.length + "টি লিংক" :
+    "এই পাতায় গ্রুপ পাওয়া যায়নি। অন্য শব্দ দিন বা “চ্যানেলও দেখাও” চালু করুন।";
+  return true;
+}
+
+window.__gcse = { searchCallbacks: { web: { ready: showLinks } } };
+
+function search() {
+  const q = $("q").value.trim();
+  if (!q) return;
+  const el = window.google?.search?.cse?.element?.getElement("tg");
+  if (!el) {
+    $("msg").textContent = "সার্চ এখনো লোড হয়নি। একটু পরে আবার চেষ্টা করুন।";
+    return;
+  }
+  $("copy").hidden = true;
+  $("msg").textContent = "খোঁজা হচ্ছে…";
+  el.execute(q);
+}
+
+$("form").addEventListener("submit", e => { e.preventDefault(); search(); });
+$("channels").addEventListener("change", search);
+$("copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(current.join("\n"));
+    $("msg").textContent = "কপি হয়েছে";
+  } catch {
+    $("msg").textContent = "কপি করা যায়নি";
+  }
+});
+</script>
+<script async src="https://cse.google.com/cse.js?cx=d6e2895a7034d4bfb"></script>
+</body>
+</html>
